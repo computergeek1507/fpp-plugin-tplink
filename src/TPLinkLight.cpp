@@ -33,24 +33,21 @@ std::string TPLinkLight::GetConfigString() const {
     return "IP: " + GetIPAddress() + " Start Channel: " + std::to_string(GetStartChannel()) + " Device Type: " + GetType();
 }
 
-
-
-std::string TPLinkLight::setLightOnHSV( int hue, int saturation, int brightness, int color_Temp, int period) {
+bool TPLinkLight::setLightOnHSV( int hue, int saturation, int brightness, int color_Temp, int period) {
     //{"smartlife.iot.smartbulb.lightingservice":{"transition_light_state":{"ignore_default":1,"transition_period":150,"mode":"normal","hue":120,"on_off":1,"saturation":65,"color_temp":0,"brightness":10}}}
     
     const std::string cmd = "{\"smartlife.iot.smartbulb.lightingservice\":{\"transition_light_state\":{\"ignore_default\":1,\"transition_period\":" + std::to_string(period) + ",\"mode\":\"normal\",\"hue\":" 
     + std::to_string(hue) + ",\"on_off\":1,\"saturation\":" + std::to_string(saturation) + ",\"color_temp\":" + std::to_string(color_Temp) + ",\"brightness\":" + std::to_string(brightness) + "}}}";
-    return sendCmd(cmd);
+    return !sendCmd(cmd).empty();
 }
 
-std::string TPLinkLight::setLightOff(){
+bool TPLinkLight::setLightOff(){
 
     const std::string cmd = "{\"smartlife.iot.smartbulb.lightingservice\":{\"transition_light_state\":{\"ignore_default\":1,\"transition_period\":0,\"mode\":\"normal\",\"on_off\":0}}}";
-    return sendCmd(cmd);
+    return !sendCmd(cmd).empty();
 }
 
-
-std::string TPLinkLight::setLightOnRGB( uint8_t r, uint8_t g, uint8_t b, int color_Temp, int period) {
+bool TPLinkLight::setLightOnRGB( uint8_t r, uint8_t g, uint8_t b, int color_Temp, int period) {
     float h,si,sv,i,v;
 
     RGBtoHSIV(r/255,g/255,b/255,h,si,sv,i,v);
