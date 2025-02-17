@@ -35,8 +35,6 @@ std::string TasmotaLight::GetConfigString() const {
     return "IP: " + GetIPAddress() + " Start Channel: " + std::to_string(GetStartChannel()) + " Device Type: " + GetType();
 }
 
-
-
 bool TasmotaLight::setLightOnHSV( int hue, int saturation, int brightness, int color_Temp, int period) {
     std::string repURL = "http://" + m_ipAddress + "/cm?cmnd=HSBColor%20" + std::to_string(hue)
     + "," + std::to_string(saturation) + ","  + std::to_string(brightness);
@@ -47,8 +45,10 @@ bool TasmotaLight::setLightOnHSV( int hue, int saturation, int brightness, int c
     if (status != CURLE_OK) {
         m_unreachable = true;
         std::cout << "failed to send color command\n";
+        return false;
     }
     //HSBColor
+    return true;
 }
 
 bool TasmotaLight::setLightOff(){
@@ -61,9 +61,10 @@ bool TasmotaLight::setLightOff(){
     if (status != CURLE_OK) {
         m_unreachable = true;
         std::cout << "failed to send on command\n";
-        return;
+        return false;
     }
     m_unreachable = false;
+    return true;
 }
 
 
@@ -77,5 +78,7 @@ bool TasmotaLight::setLightOnRGB( uint8_t r, uint8_t g, uint8_t b, int color_Tem
     if (status != CURLE_OK) {
         m_unreachable = true;
         std::cout << "failed to send color command\n";
+        return false;
     }
+    return true;
 }
