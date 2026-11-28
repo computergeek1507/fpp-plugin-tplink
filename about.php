@@ -62,31 +62,39 @@ function TPLinkRunDiscovery() {
 // Reads plugin.tplink.json fresh (so entries added meanwhile on the Config
 // page are kept), lets `change` edit it, and saves it as the Config page's
 // Save does. `done(ok)` is called afterwards.
+var TPLinkEditQueue = $.Deferred().resolve().promise();
 function TPLinkEditConfig(change, done) {
-    var save = function (config) {
-        if (!Array.isArray(config)) {
-            config = [];
-        }
-        change(config);
-        $.ajax({
-            type: 'POST',
-            url: 'api/configfile/plugin.tplink.json',
-            data: JSON.stringify(config),
-            processData: false,
-            contentType: 'application/json',
-            success: function () { SetRestartFlag(2); done(true); },
-            error: function () { done(false); }
-        });
-    };
-    $.ajax({ url: 'api/configfile/plugin.tplink.json', dataType: 'json', cache: false })
-        .done(save)
-        .fail(function (xhr) {
-            if (xhr.status == 404) {
-                save([]);
-            } else {
-                done(false);
+    // Edits run one after another, each on what the previous one saved, so
+    // two quick clicks can't both read the old file and undo each other.
+    TPLinkEditQueue = TPLinkEditQueue.then(function () {
+        var finished = $.Deferred();
+        var end = function (ok) { done(ok); finished.resolve(); };
+        var save = function (config) {
+            if (!Array.isArray(config)) {
+                config = [];
             }
-        });
+            change(config);
+            $.ajax({
+                type: 'POST',
+                url: 'api/configfile/plugin.tplink.json',
+                data: JSON.stringify(config),
+                processData: false,
+                contentType: 'application/json',
+                success: function () { SetRestartFlag(2); end(true); },
+                error: function () { end(false); }
+            });
+        };
+        $.ajax({ url: 'api/configfile/plugin.tplink.json', dataType: 'json', cache: false })
+            .done(save)
+            .fail(function (xhr) {
+                if (xhr.status == 404) {
+                    save([]);
+                } else {
+                    end(false);
+                }
+            });
+        return finished.promise();
+    });
 }
 
 function TPLinkMac(mac) {
