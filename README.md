@@ -32,6 +32,18 @@ Tapo plugs, power strips and bulbs, and newer Kasa models that use TP-Link's SMA
 
 Some Kasa plugs and bulbs (for example HS100 hardware 4.1 or KP125M) closed the old TCP 9999 port in a firmware update and now take their usual commands over KLAP. Add them as **TPLink Switch/Plug** or **TPLink Light** as usual: when port 9999 refuses the connection, the plugin switches that device to KLAP by itself and logs it. These devices log in with the account entered under **Kasa/Tapo Account**, or with the Kasa factory default if they still accept it.
 
+## Discovery
+
+**TPLink - About → Run Discovery** finds Kasa and Tapo devices and adds them to the config with one click.
+
+- It broadcasts both of TP-Link's discovery probes: the old Kasa one (UDP 9999) and the TDP one Tapo and newer Kasa devices answer (UDP 20002/20004).
+- **Scan addresses one by one** also sends those probes to every address on this FPP's own networks, plus any range you type (`192.168.20.0/24`, `10.0.0.20-80`, single addresses). Use it when devices are missing. Mesh Wi-Fi and some access points drop broadcasts, and a router never passes a broadcast to another subnet or VLAN, but a probe sent to one address still gets through. A scan covers at most 4096 addresses.
+- Tapo devices, and Kasa devices on KLAP, don't give their name in the discovery reply. Discovery logs in to each one with the **Kasa/Tapo Account** (or the factory default account) and reads its name, and for a power strip its outlets and their names. A strip gets an **Add N outlets** button, one entry per outlet. If the login fails, the Name column says why: wrong account, or a device still on the factory account.
+- Added entries keep the device's **MAC address** and name. When the router later gives a device a new IP, discovery matches it by MAC, shows **Moved from …**, and **Update IP** fixes every entry for it. Entries added before this version can pick up their MAC with **Remember MAC addresses**.
+- Configured devices that didn't answer are listed under **Not found**.
+
+The Config page has a Name column for labelling entries. The MAC is kept on the entry but not shown.
+
 ## Tests
 
 The flip rule, the per-plug sender and the Kasa protocol code live in `src/core` and build without FPP. `make -C tests` builds and runs their unit tests on macOS or Linux, against a fake plug on 127.0.0.1.

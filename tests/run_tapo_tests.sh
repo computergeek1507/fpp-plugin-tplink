@@ -45,5 +45,5 @@ if command -v php >/dev/null; then
     DISCO=$!
     trap 'kill $SERVER $DISCO 2>/dev/null' EXIT
     sleep 0.5
-    php test_discovery.php 19999 20012
+    php test_discovery.php 19999 20012 "$PORT"
 fi

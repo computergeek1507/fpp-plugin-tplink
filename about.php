@@ -18,99 +18,64 @@
     <fieldset style="padding: 10px; border: 2px solid #000;">
       <legend>TPLink Plugin Discovery</legend>
       <div style="overflow: hidden; padding: 10px;">
-<?php
-// Discovery broadcasts on the local network and listens for a few seconds, so
-// only run it when asked rather than on every visit to this page.
-if (isset($_GET['discover'])) {
-    require_once __DIR__ . "/discover_common.php";
-    if (!function_exists('socket_create')) {
-        echo "<p>Discovery needs PHP's sockets extension, which is missing on this system.</p>\n";
-    } else {
-        $found = tplinkDiscover(3.0);
-        if (isset($found['error'])) {
-            echo "<p>" . htmlspecialchars($found['error'], ENT_QUOTES, 'UTF-8') . "</p>\n";
-        } elseif (count($found) == 0) {
-            echo "<p>No devices answered. Discovery only reaches devices on the same network as this FPP; devices on another subnet or VLAN can still be added by IP.</p>\n";
-        } else {
-            // What is already configured, so those rows say so instead of
-            // offering Add again.
-            $configured = array();
-            $cfgFile = $settings['configDirectory'] . "/plugin.tplink.json";
-            $cfg = file_exists($cfgFile) ? json_decode(file_get_contents($cfgFile), true) : array();
-            if (is_array($cfg)) {
-                foreach ($cfg as $e) {
-                    if (is_array($e) && isset($e['ip'])) {
-                        $configured[$e['ip'] . '|' . (isset($e['plugnumber']) ? intval($e['plugnumber']) : 0)] = true;
-                    }
-                }
-            }
-
-            echo "<table class='fppSelectableRowTable' style='width:100%'><thead><tr class='fppTableHeader'>";
-            foreach (array('IP', 'Name', 'Model', 'Device Type', 'Outlets', 'Protocol', 'MAC', 'Use Plugin Type', '') as $h) {
-                echo "<th>" . $h . "</th>";
-            }
-            echo "</tr></thead><tbody>\n";
-            foreach ($found as $d) {
-                echo "<tr>";
-                foreach (array('ip', 'name', 'model', 'type', 'outlets', 'protocol', 'mac', 'suggest') as $k) {
-                    $v = ($k == 'outlets' && !$d[$k]) ? '' : $d[$k];
-                    echo "<td>" . htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8') . "</td>";
-                }
-                echo "<td>";
-                if ($d['code'] != '') {
-                    // A strip that reports its outlets gets one entry per
-                    // outlet; anything else one entry for the whole device.
-                    $plugs = ($d['outlets'] > 0 && $d['code'] == 'switch') ? range(1, $d['outlets']) : array(0);
-                    $entries = array();
-                    foreach ($plugs as $plug) {
-                        if (!isset($configured[$d['ip'] . '|' . $plug])) {
-                            $entries[] = array('ip' => $d['ip'], 'startchannel' => 0, 'devicetype' => $d['code'], 'plugnumber' => $plug);
-                        }
-                    }
-                    if (count($entries) == 0) {
-                        echo "Added";
-                    } else {
-                        $label = count($plugs) > 1 ? "Add " . count($entries) . " outlets" : "Add";
-                        echo "<input type='button' class='buttons genericButton' value='" . $label . "' data-entries='" .
-                             htmlspecialchars(json_encode($entries), ENT_QUOTES, 'UTF-8') . "' onclick='AddDiscoveredDevice(this);' />";
-                    }
-                }
-                echo "</td></tr>\n";
-            }
-            echo "</tbody></table>\n";
-?>
+        <p>Discovery asks the network for Kasa and Tapo devices, then logs in to Tapo/KLAP devices (with the Kasa/Tapo Account from the Config page) to read their names and outlets.</p>
+        <p>
+          <label><input type='checkbox' id='tplinkSweep' /> Scan addresses one by one</label>
+          &nbsp; Also scan: <input type='text' id='tplinkRange' size='36' placeholder='e.g. 192.168.20.0/24, 10.0.0.20-80' />
+        </p>
+        <p><small>Tick the scan when devices are missing: mesh Wi-Fi and some access points drop broadcasts, and a router never passes them to another subnet or VLAN. It probes each address of this FPP's own networks (and any range you enter) and takes a few seconds longer.</small></p>
+        <input type='button' id='tplinkDiscoverButton' class='buttons genericButton' value='Run Discovery' onclick='TPLinkRunDiscovery();' />
+        <span id='tplinkDiscoverStatus'></span>
+        <div id='tplinkDiscoverResults' style='margin-top: 10px;'></div>
 <script>
-// Appends the row's entries to plugin.tplink.json (read fresh, so entries
-// added meanwhile on the Config page are kept) and saves it, as the Config
-// page's Save does.
-function AddDiscoveredDevice(button) {
-    var entries = JSON.parse($(button).attr('data-entries'));
-    $(button).prop('disabled', true).val('Adding...');
+(function () {
+    try {
+        $('#tplinkSweep').prop('checked', localStorage.getItem('tplinkSweep') == '1');
+        $('#tplinkRange').val(localStorage.getItem('tplinkRange') || '');
+    } catch (e) {}
+})();
+
+function TPLinkRunDiscovery() {
+    var sweep = $('#tplinkSweep').is(':checked');
+    var range = $('#tplinkRange').val().trim();
+    try {
+        localStorage.setItem('tplinkSweep', sweep ? '1' : '0');
+        localStorage.setItem('tplinkRange', range);
+    } catch (e) {}
+    $('#tplinkDiscoverButton').prop('disabled', true);
+    $('#tplinkDiscoverStatus').text(sweep || range != '' ? 'Searching and scanning addresses...' : 'Searching...');
+    $.ajax({
+        url: 'plugin.php?plugin=fpp-plugin-tplink&page=discover_results.php&nopage=1',
+        data: { sweep: sweep ? 1 : 0, range: range },
+        cache: false,
+        timeout: 120000
+    }).done(function (html) {
+        $('#tplinkDiscoverResults').html(html);
+        $('#tplinkDiscoverStatus').text('');
+    }).fail(function (xhr, status) {
+        $('#tplinkDiscoverStatus').text('Discovery failed (' + (xhr.status || status) + ').');
+    }).always(function () {
+        $('#tplinkDiscoverButton').prop('disabled', false);
+    });
+}
+
+// Reads plugin.tplink.json fresh (so entries added meanwhile on the Config
+// page are kept), lets `change` edit it, and saves it as the Config page's
+// Save does. `done(ok)` is called afterwards.
+function TPLinkEditConfig(change, done) {
     var save = function (config) {
         if (!Array.isArray(config)) {
             config = [];
         }
-        entries.forEach(function (e) {
-            var dup = config.some(function (c) {
-                return c.ip == e.ip && parseInt(c.plugnumber || 0, 10) == e.plugnumber;
-            });
-            if (!dup) {
-                config.push(e);
-            }
-        });
+        change(config);
         $.ajax({
             type: 'POST',
             url: 'api/configfile/plugin.tplink.json',
             data: JSON.stringify(config),
             processData: false,
             contentType: 'application/json',
-            success: function () {
-                $(button).replaceWith('Added');
-                SetRestartFlag(2);
-            },
-            error: function () {
-                $(button).prop('disabled', false).val('Add failed - retry');
-            }
+            success: function () { SetRestartFlag(2); done(true); },
+            error: function () { done(false); }
         });
     };
     $.ajax({ url: 'api/configfile/plugin.tplink.json', dataType: 'json', cache: false })
@@ -119,19 +84,71 @@ function AddDiscoveredDevice(button) {
             if (xhr.status == 404) {
                 save([]);
             } else {
-                $(button).prop('disabled', false).val('Add failed - retry');
+                done(false);
             }
         });
 }
-</script>
-<?php
-            echo "<p>Added devices get start channel 0 (commands only); set a start channel on the Config page to drive a plug from a sequence.</p>\n";
-            echo "<p>Tapo devices don't share their name until FPP logs in, so the Name column is blank for them. For a power strip, set Plug ID to the outlet number.</p>\n";
-        }
-    }
+
+function TPLinkMac(mac) {
+    var hex = String(mac || '').replace(/[^0-9a-f]/gi, '').toUpperCase();
+    return hex.length == 12 ? hex : '';
 }
-?>
-        <a class='buttons genericButton' href='plugin.php?plugin=fpp-plugin-tplink&amp;page=about.php&amp;discover=1'>Run Discovery</a>
+
+function TPLinkSameEntry(c, e) {
+    return c.ip == e.ip && parseInt(c.plugnumber || 0, 10) == parseInt(e.plugnumber || 0, 10);
+}
+
+function TPLinkButtonDone(button, doneText) {
+    return function (ok) {
+        if (ok) {
+            $(button).replaceWith(doneText);
+        } else {
+            $(button).prop('disabled', false).val('Failed - retry');
+        }
+    };
+}
+
+function AddDiscoveredDevice(button) {
+    var entries = JSON.parse($(button).attr('data-entries'));
+    $(button).prop('disabled', true).val('Adding...');
+    TPLinkEditConfig(function (config) {
+        entries.forEach(function (e) {
+            if (!config.some(function (c) { return TPLinkSameEntry(c, e); })) {
+                config.push(e);
+            }
+        });
+    }, TPLinkButtonDone(button, 'Added'));
+}
+
+// DHCP gave a known device (matched by MAC) a new address: point every entry
+// for it at the new one.
+function TPLinkUpdateMovedDevice(button) {
+    var mac = TPLinkMac($(button).attr('data-mac'));
+    var ip = $(button).attr('data-ip');
+    $(button).prop('disabled', true).val('Updating...');
+    TPLinkEditConfig(function (config) {
+        config.forEach(function (c) {
+            if (mac != '' && TPLinkMac(c.mac) == mac) {
+                c.ip = ip;
+            }
+        });
+    }, TPLinkButtonDone(button, 'Updated to ' + ip));
+}
+
+function TPLinkLearnMacs(button) {
+    var learn = JSON.parse($(button).attr('data-learn'));
+    $(button).prop('disabled', true).val('Saving...');
+    TPLinkEditConfig(function (config) {
+        learn.forEach(function (l) {
+            config.forEach(function (c) {
+                if (TPLinkSameEntry(c, l) && TPLinkMac(c.mac) == '') {
+                    c.mac = l.mac;
+                }
+            });
+        });
+    }, TPLinkButtonDone(button, 'Saved'));
+}
+</script>
       </div>
     </fieldset>
   </div>

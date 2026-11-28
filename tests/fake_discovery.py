@@ -42,7 +42,8 @@ def legacy(port):
             continue
         info = {"system": {"get_sysinfo": {"alias": "Porch Strip", "model": "HS300(US)", "mic_type": "IOT.SMARTPLUGSWITCH",
                                            "mac": "AA:BB:CC:00:00:01",
-                                           "children": [{"id": "1"}, {"id": "2"}, {"id": "3"}]}}}
+                                           "children": [{"id": "1", "alias": "Tree"}, {"id": "2", "alias": "Wreath"},
+                                                        {"id": "3"}]}}}
         s.sendto(xor_encrypt(json.dumps(info).encode()), addr)
 
 

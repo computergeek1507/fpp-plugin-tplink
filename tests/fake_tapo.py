@@ -12,6 +12,7 @@ and read what it saw over plain JSON at /test/*.
 Usage: fake_tapo.py PORT
 """
 
+import base64
 import hashlib
 import json
 import secrets
@@ -69,7 +70,11 @@ def handle_smart(req):
     method = req.get("method")
     params = req.get("params") or {}
     if method == "get_device_info":
-        return {k: STATE[k] for k in ("device_on", "hue", "saturation", "brightness", "color_temp")}
+        info = {k: STATE[k] for k in ("device_on", "hue", "saturation", "brightness", "color_temp")}
+        # As real devices do, the name is base64.
+        info["nickname"] = base64.b64encode("Porch Strip ✨".encode()).decode()
+        info["model"] = "P300"
+        return info
     if method == "set_device_info":
         for key in ("device_on", "hue", "saturation", "brightness", "color_temp"):
             if key in params:
@@ -89,7 +94,8 @@ def handle_smart(req):
         return {
             "child_device_list": [
                 {"device_id": cid, "position": STATE["children"][cid]["position"],
-                 "device_on": STATE["children"][cid]["device_on"]}
+                 "device_on": STATE["children"][cid]["device_on"],
+                 "nickname": base64.b64encode(("Outlet %d" % STATE["children"][cid]["position"]).encode()).decode()}
                 for cid in order
             ],
             "start_index": 0,
