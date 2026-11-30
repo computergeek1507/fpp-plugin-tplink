@@ -2,12 +2,52 @@
 	"repoName": "fpp-plugin-tplink",
 	"name": "TP-Link(Kasa) Plugin for FPP",
 	"author": "Scott Hanson (computergeek1507)",
-	"description": "This plugin allows channel data to be sent to a TP-Link bulbs. Supports Commands to turn on/off plugs and bulbs.",
+	"description": "Controls TP-Link Kasa and Tapo, Tasmota and Govee plugs, power strips and bulbs on your local network from sequences and FPP commands. Talks only to the devices you add (plus a local broadcast when you run Discover); no cloud services.",
 	"homeURL": "https://github.com/computergeek1507/fpp-plugin-tplink",
 	"srcURL": "https://github.com/computergeek1507/fpp-plugin-tplink.git",
 	"bugURL": "https://github.com/computergeek1507/fpp-plugin-tplink/issues",
 	"iconURL": "https://raw.githubusercontent.com/computergeek1507/fpp-plugin-tplink/main/icon.png",
 	"allowUpdates": 1,
+	"privacy": {
+		"summary": "Switches TP-Link Kasa/Tapo, Tasmota and Govee plugs and lights on your own network. It talks only to the devices you add and uses no cloud service.",
+		"sends": [
+			{
+				"to": "the Kasa and Tapo devices you add",
+				"what": "on/off, color and brightness commands, and a login hash of your TP-Link account",
+				"why": "to control the plugs and lights over your local network",
+				"alwaysOn": false
+			},
+			{
+				"to": "http://the Tasmota devices you add",
+				"what": "on/off, color and LED commands",
+				"why": "to control the plugs and lights over your local network",
+				"alwaysOn": false
+			},
+			{
+				"to": "the Govee lights you add",
+				"what": "on/off, color and brightness commands",
+				"why": "to control the lights through Govee's local network API",
+				"alwaysOn": false
+			},
+			{
+				"to": "devices on your local network (broadcast)",
+				"what": "a TP-Link device discovery request",
+				"why": "to find Kasa and Tapo devices when you press Discover",
+				"alwaysOn": false
+			}
+		],
+		"collects": [],
+		"sensors": [],
+		"remoteAccess": "none",
+		"systemChanges": [
+			{
+				"kind": "download",
+				"what": "Installs libssl-dev from the standard Debian archive if it is missing, to build the plugin's native Tapo support"
+			}
+		],
+		"closedCode": false,
+		"other": "Adds FPP commands that switch the plugs and lights; like any FPP command, anyone who can reach this FPP's web pages can run them. Older Kasa (port 9999) and Govee commands are unencrypted, as those devices require."
+	},
 	"versions": [
 		{
 			"minFPPVersion": "5.0",
