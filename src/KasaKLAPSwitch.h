@@ -11,7 +11,7 @@
 class KasaKLAPSwitch : public KasaKLAPItem, public BaseSwitch {
 public:
     KasaKLAPSwitch(std::string const& ip, unsigned int startChannel, int plug_num,
-               tplink::tapo::Credentials const& credentials);
+               tplink::tapo::Credentials const& credentials, uint16_t port = 80);
     virtual ~KasaKLAPSwitch();
 
     bool setRelayOn() override;
@@ -31,6 +31,8 @@ private:
     bool setLed(bool on);
     // The strip outlet's device_id, looked up once and cached.
     std::string childId(std::atomic<bool> const* cancel);
+    // The same for a Kasa strip on the old IOT commands (from get_sysinfo).
+    std::string iotChildId(std::atomic<bool> const* cancel);
 
     std::mutex m_childIdMutex;
     std::string m_childId;

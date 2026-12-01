@@ -123,6 +123,12 @@ std::string toJson(json::Value const& value);
 // falls back to list order when the device does not send them.
 std::string childIdAt(json::Value const& childListResult, int position);
 
+// The start of the error call() gives when the reply has no SMART envelope at
+// all, as from a Kasa device that speaks only the old IOT commands over KLAP
+// (use request() for those).
+extern char const* const kNotSmartError;
+bool isNotSmartError(std::string const& error);
+
 // Text for a non-zero SMART error code, with a hint for the common ones.
 std::string describeError(long long code);
 

@@ -39,6 +39,8 @@ def fresh_state():
         "fail_next_403": 0,       # answer this many requests with HTTP 403
         "fail_next_code": 0,      # answer the next request with this error_code
         "chunked": False,         # send replies with Transfer-Encoding: chunked
+        "iot_only": False,        # a Kasa device (EP40 on newer firmware) that does
+                                  # KLAP but only knows the old IOT commands
         # What the device saw
         "handshakes": 0,
         "requests": [],
@@ -50,6 +52,8 @@ def fresh_state():
             "child-bbb": {"position": 2, "device_on": False},
             "child-ccc": {"position": 3, "device_on": False},
         },
+        "iot_children": {"80063B00": False, "80063B01": False},  # EP40 outlets
+        "led_off": 0,
         "hue": 0,
         "saturation": 0,
         "brightness": 100,
@@ -110,13 +114,36 @@ def handle_smart(req):
 def handle_iot(req):
     """The old Kasa command set, as Kasa devices that moved to KLAP still speak it."""
     system = req["system"]
+    child_ids = (req.get("context") or {}).get("child_ids")
     if "get_sysinfo" in system:
-        return {"system": {"get_sysinfo": {"alias": "Kasa on KLAP", "model": "HS100(US)", "deviceId": "DEV123",
-                                           "relay_state": 1 if STATE["device_on"] else 0, "err_code": 0}}}
+        info = {"alias": "Kasa on KLAP", "model": "HS100(US)", "deviceId": "DEV123",
+                "relay_state": 1 if STATE["device_on"] else 0, "led_off": STATE["led_off"], "err_code": 0}
+        if STATE["iot_only"]:
+            info["model"] = "EP40(US)"
+            info["children"] = [{"id": cid, "state": 1 if on else 0, "alias": "Outlet"}
+                                for cid, on in STATE["iot_children"].items()]
+            info["child_num"] = len(info["children"])
+        return {"system": {"get_sysinfo": info}}
     if "set_relay_state" in system:
-        STATE["device_on"] = bool(system["set_relay_state"]["state"])
+        on = bool(system["set_relay_state"]["state"])
+        if child_ids:
+            for cid in child_ids:
+                if cid not in STATE["iot_children"]:
+                    return {"system": {"set_relay_state": {"err_code": -14, "err_msg": "entry not exist"}}}
+                STATE["iot_children"][cid] = on
+        else:
+            STATE["device_on"] = on
         return {"system": {"set_relay_state": {"err_code": 0}}}
+    if "set_led_off" in system:
+        STATE["led_off"] = system["set_led_off"]["off"]
+        return {"system": {"set_led_off": {"err_code": 0}}}
     return {"system": {"err_code": -1}}
+
+
+def handle_not_iot(req):
+    """What an IOT-only device makes of a SMART request: every top-level key is
+    an unknown module to it."""
+    return {key: {"err_code": -1, "err_msg": "module not support"} for key in req}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -235,6 +262,8 @@ class Handler(BaseHTTPRequestHandler):
         STATE["requests"].append(req)
         if "system" in req:
             resp = handle_iot(req)
+        elif STATE["iot_only"]:
+            resp = handle_not_iot(req)
         elif STATE["fail_next_code"]:
             resp = {"error_code": STATE["fail_next_code"]}
             STATE["fail_next_code"] = 0

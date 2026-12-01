@@ -39,3 +39,4 @@ tests/tapo_tests
 
 # test build artifacts
 tests/light_color_tests
+tests/klap_switch_tests

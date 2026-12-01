@@ -13,10 +13,26 @@ KasaKLAPLight::KasaKLAPLight(std::string const& ip, unsigned int startChannel,
 KasaKLAPLight::~KasaKLAPLight() {
 }
 
+// A Kasa bulb on the old IOT commands needs the TPLink Light type, which
+// speaks those (over KLAP too, when port 9999 is closed).
+bool KasaKLAPLight::iotBulb() {
+    if (!usesIot()) {
+        return false;
+    }
+    if (!m_warnedIot.exchange(true)) {
+        LogWarn(VB_PLUGIN, "KasaKLAP %s is a Kasa bulb on the older commands; set its Device Type to TPLink Light\n",
+                m_ipAddress.c_str());
+    }
+    return true;
+}
+
 // Tapo bulbs take hue 0-360, saturation 0-100 and brightness 1-100; a colour
 // temperature, when given (in kelvin), takes precedence over hue and saturation.
 // Brightness 0 turns the bulb off. Tapo has no fade time, so `period` is unused.
 bool KasaKLAPLight::setLightOnHSV(int hue, int saturation, int brightness, int color_Temp, int period) {
+    if (iotBulb()) {
+        return false;
+    }
     if (brightness <= 0) {
         return setLightOff();
     }
@@ -37,6 +53,9 @@ bool KasaKLAPLight::setLightOnHSV(int hue, int saturation, int brightness, int c
 }
 
 bool KasaKLAPLight::setLightOff() {
+    if (iotBulb()) {
+        return false;
+    }
     tplink::json::Value result;
     return call("set_device_info", "{\"device_on\":false}", result);
 }

@@ -1,9 +1,15 @@
+// Just #defines; needed first to tell FPP 10 (drogon web server, plugin
+// shutdown()) from FPP 9 (libhttpserver).
+#include "fppversion_defines.h"
+
+#if FPP_MAJOR_VERSION >= 10
 // Include drogon framework header before FPP headers to avoid
 // macro conflicts between trantor's LOG_* macros and FPP's LogLevel enum
 #include <drogon/HttpAppFramework.h>
 #undef LOG_WARN
 #undef LOG_INFO
 #undef LOG_DEBUG
+#endif
 
 #include <fpp-pch.h>
 
@@ -25,7 +31,11 @@
 #include <thread>
 #include <cmath>
 
+#if FPP_MAJOR_VERSION >= 10
 #include "fpphttp.h"
+#else
+#include <httpserver.hpp>
+#endif
 #include "common.h"
 #include "settings.h"
 #include "Plugin.h"
@@ -38,8 +48,6 @@
 #elif __has_include("channeloutput/channeloutput.h")
 #include "channeloutput/channeloutput.h"
 #endif
-
-#include "fppversion_defines.h"
 
 #include "commands/Commands.h"
 
@@ -71,10 +79,14 @@ private:
     // (TapoAuthV1/TapoAuthV2 in the plugin's settings), never its password.
     tplink::tapo::Credentials _tapoCredentials;
     // Commands registered with CommandManager. addCommand() does not take
-    // ownership, so these are withdrawn and deleted again in shutdown().
+    // ownership, so these are withdrawn and deleted again in shutdown() (FPP
+    // 10) or the destructor (FPP 9, which has no shutdown()).
     std::vector<Command*> _commands;
 
 public:
+#if FPP_MAJOR_VERSION < 10
+    class TopicsResource;  // the /TPLink web API on FPP 9, defined below
+#endif
     TPLinkPlugin() : FPPPlugin("fpp-plugin-tplink") {
         LogInfo(VB_PLUGIN, "Initializing TP-Link Plugin\n");
         readTapoAccount();
@@ -83,6 +95,9 @@ public:
     }
     virtual ~TPLinkPlugin() {
         stopSequenceControl();
+#if FPP_MAJOR_VERSION < 10
+        removeCommands();
+#endif
         _TPLinkOutputs.clear();
     }
 
@@ -432,6 +447,15 @@ public:
         }
     }
 
+    void removeCommands() {
+        for (Command* c : _commands) {
+            CommandManager::INSTANCE.removeCommand(c);
+            delete c;
+        }
+        _commands.clear();
+    }
+
+#if FPP_MAJOR_VERSION >= 10
     // Called by FPP once the plugin's HTTP routes are disarmed and before the
     // plugin object is destroyed (plugin API 6). removeCommand() only
     // unregisters, so the commands are ours to delete here; anything left
@@ -442,11 +466,7 @@ public:
     // long enough for those to drain.
     virtual std::function<bool()> shutdown() override {
         stopSequenceControl();
-        for (Command* c : _commands) {
-            CommandManager::INSTANCE.removeCommand(c);
-            delete c;
-        }
-        _commands.clear();
+        removeCommands();
         long long until = GetTimeMS() + 12000;
         return [until]() { return GetTimeMS() >= until; };
     }
@@ -467,6 +487,28 @@ public:
             },
             { drogon::Get });
     }
+#else
+    // FPP 9's web server is libhttpserver: /TPLink is a resource object.
+    class TopicsResource : public httpserver::http_resource {
+    public:
+        explicit TopicsResource(TPLinkPlugin* p) : plugin(p) {}
+        HTTP_RESPONSE_CONST std::shared_ptr<httpserver::http_response> render_GET(const httpserver::http_request&) override {
+            return std::shared_ptr<httpserver::http_response>(
+                new httpserver::string_response(plugin->getTopics(), 200, "text/plain"));
+        }
+        TPLinkPlugin* plugin;
+    };
+
+    void registerApis(httpserver::webserver* m_ws) override {
+        _topicsResource = std::make_unique<TopicsResource>(this);
+        m_ws->register_resource("/TPLink", _topicsResource.get(), true);
+    }
+    void unregisterApis(httpserver::webserver* m_ws) override {
+        m_ws->unregister_resource("/TPLink");
+        _topicsResource.reset();
+    }
+    std::unique_ptr<TopicsResource> _topicsResource;
+#endif
 
     virtual void modifySequenceData(int ms, uint8_t *seqData) override {
         try

@@ -1,12 +1,13 @@
 #include "KasaKLAPSwitch.h"
 
+#include "core/KasaProtocol.h"
 #include "core/TapoClient.h"
 
 #include <string>
 
 KasaKLAPSwitch::KasaKLAPSwitch(std::string const& ip, unsigned int startChannel, int plug_num,
-                       tplink::tapo::Credentials const& credentials) :
-    BaseItem(ip, startChannel), KasaKLAPItem(ip, startChannel, credentials),
+                       tplink::tapo::Credentials const& credentials, uint16_t port) :
+    BaseItem(ip, startChannel), KasaKLAPItem(ip, startChannel, credentials, port),
     BaseSwitch(ip, startChannel, plug_num)
 {
 }
@@ -42,7 +43,37 @@ std::string KasaKLAPSwitch::childId(std::atomic<bool> const* cancel) {
     return id;
 }
 
+std::string KasaKLAPSwitch::iotChildId(std::atomic<bool> const* cancel) {
+    {
+        std::lock_guard<std::mutex> lock(m_childIdMutex);
+        if (!m_childId.empty()) {
+            return m_childId;
+        }
+    }
+    std::string reply;
+    if (!iotRequest(tplink::kasa::sysinfoCommand(m_plug_num), reply, cancel)) {
+        return std::string();
+    }
+    const std::string id = tplink::kasa::idFromSysinfo(reply, m_plug_num);
+    if (id.empty()) {
+        LogWarn(VB_PLUGIN, "KasaKLAP %s has no outlet %d\n", m_ipAddress.c_str(), m_plug_num);
+        return id;
+    }
+    std::lock_guard<std::mutex> lock(m_childIdMutex);
+    m_childId = id;
+    return id;
+}
+
 bool KasaKLAPSwitch::setRelay(bool on, std::atomic<bool> const* cancel) {
+    if (usesIot(cancel)) {
+        std::string id;
+        if (m_plug_num > 0 && (id = iotChildId(cancel)).empty()) {
+            return false;
+        }
+        std::string reply;
+        return iotRequest(tplink::kasa::addressedCommand(tplink::kasa::relayStateCommand(on), m_plug_num, id),
+                          reply, cancel);
+    }
     const std::string params = on ? "{\"device_on\":true}" : "{\"device_on\":false}";
     tplink::json::Value result;
     if (m_plug_num <= 0) {
@@ -70,6 +101,12 @@ bool KasaKLAPSwitch::setRelayOff() {
 // The LED belongs to the whole device, so a strip outlet sets the strip's.
 // set_led_info wants the device's full LED settings back with led_rule changed.
 bool KasaKLAPSwitch::setLed(bool on) {
+    if (usesIot()) {
+        std::string reply;
+        return iotRequest(on ? "{\"system\":{\"set_led_off\":{\"off\":0}}}"
+                             : "{\"system\":{\"set_led_off\":{\"off\":1}}}",
+                          reply);
+    }
     tplink::json::Value info;
     if (!call("get_led_info", "", info)) {
         return false;

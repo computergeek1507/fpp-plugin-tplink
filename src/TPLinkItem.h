@@ -11,6 +11,7 @@
 #include <list>
 #include <string>
 #include <atomic>
+#include <chrono>
 
 //#include "common.h"
 #include "log.h"
@@ -39,4 +40,7 @@ private:
     tplink::tapo::Credentials m_klapCredentials;
     std::mutex m_klapMutex;
     std::shared_ptr<tplink::tapo::Client> m_klap;
+    // After a timeout on 9999, when KLAP may next be tried (see sendCmd).
+    std::chrono::steady_clock::time_point m_nextKlapProbe{};
+    std::atomic<bool> m_klapWarned{false};
 };

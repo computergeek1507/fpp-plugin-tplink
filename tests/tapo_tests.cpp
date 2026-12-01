@@ -156,6 +156,23 @@ static void testIotOverKlap() {
     CHECK(num(deviceState(), "handshakes") == 1);
 }
 
+static void testIotOnlyDevice() {
+    std::puts("a KLAP device that only knows IOT commands is reported as such by call()");
+    resetDevice();
+    setDevice("{\"version\":1,\"iot_only\":true}");
+    auto c = client();
+    Value r;
+    std::string err;
+    CHECK(!c->call("get_device_info", "", r, tapo::Options(), &err));
+    CHECK(tapo::isNotSmartError(err));
+    CHECK(!tapo::isNotSmartError("device error -1002"));
+    std::string reply;
+    CHECK(c->request("{\"context\":{\"child_ids\":[\"80063B01\"]},\"system\":{\"set_relay_state\":{\"state\":1}}}",
+                     reply, tapo::Options(), &err));
+    Value const* kids = deviceState().member("iot_children");
+    CHECK(kids != nullptr && flag(kids->member("80063B01")) && !flag(kids->member("80063B00")));
+}
+
 static void testOnOff() {
     std::puts("plug on/off, with one handshake for several requests");
     resetDevice();
@@ -349,6 +366,7 @@ int main(int argc, char** argv) {
     testHashOnlyCredentials();
     testOnOff();
     testIotOverKlap();
+    testIotOnlyDevice();
     testWrongPassword();
     testFactoryDefaultAccount();
     testKasaKlapV1();
