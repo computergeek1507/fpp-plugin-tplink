@@ -23,4 +23,9 @@ protected:
     void outputData( uint8_t r ,uint8_t g ,uint8_t b );
     void RGBtoHSIV(float fR, float fG, float fB, float& fH, float& fSI, float& fSV,float& fI, float& fV);
     void HSVtoRGB(float H, float S, float V, float& fR, float& fG, float& fB);
+
+public:
+    // 0-255 channel values -> hue 0-359, saturation 0-100, brightness 0-100
+    // (brightness is the brightest channel; black gives brightness 0).
+    static void RGBToHueSatBright(uint8_t r, uint8_t g, uint8_t b, int& hue, int& saturation, int& brightness);
 };

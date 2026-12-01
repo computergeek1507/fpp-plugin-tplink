@@ -5,6 +5,7 @@
 
 #include <thread>
 #include <cmath>
+#include <algorithm>
 
 BaseLight::BaseLight(std::string const& ip, unsigned int startChannel) :
 BaseItem(ip,startChannel),
@@ -96,6 +97,34 @@ void BaseLight::RGBtoHSIV(float fR, float fG, float fB, float& fH, float& fSI, f
 
     if(fH < 0.0){
         fH += 360.0;
+    }
+}
+
+void BaseLight::RGBToHueSatBright(uint8_t r, uint8_t g, uint8_t b, int& hue, int& saturation, int& brightness) {
+    // Divide by 255.0f: integer division (r/255) turned every channel below 255 into 0.
+    float fR = r / 255.0f, fG = g / 255.0f, fB = b / 255.0f;
+    float M = std::max(std::max(fR, fG), fB);
+    float m = std::min(std::min(fR, fG), fB);
+    float c = M - m;
+    float h = 0.0f;
+    if (c > 0.0f) {
+        if (M == fR) {
+            h = std::fmod((fG - fB) / c, 6.0f);
+        } else if (M == fG) {
+            h = (fB - fR) / c + 2.0f;
+        } else {
+            h = (fR - fG) / c + 4.0f;
+        }
+        h *= 60.0f;
+        if (h < 0.0f) {
+            h += 360.0f;
+        }
+    }
+    hue = static_cast<int>(h + 0.5f) % 360;
+    saturation = M > 0.0f ? static_cast<int>(c / M * 100.0f + 0.5f) : 0;
+    brightness = static_cast<int>(M * 100.0f + 0.5f);
+    if (brightness == 0 && M > 0.0f) {
+        brightness = 1;  // any lit channel keeps the bulb on; only true black is off
     }
 }
 
