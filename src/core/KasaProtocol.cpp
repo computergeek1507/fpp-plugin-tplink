@@ -5,6 +5,8 @@
 
 #include "MiniJson.h"
 
+#include <cstdlib>
+
 namespace tplink {
 namespace kasa {
 
@@ -68,6 +70,36 @@ std::string addressedCommand(std::string const& command, int plugNumber, std::st
         return command;
     }
     return "{\"context\":{\"child_ids\":[\"" + childId + "\"]}," + command.substr(1);
+}
+
+namespace {
+
+long long firstErrCode(json::Value const& v) {
+    if (v.type != json::Value::Type::Object) {
+        return 0;
+    }
+    for (size_t i = 0; i < v.keys.size() && i < v.values.size(); ++i) {
+        json::Value const& child = v.values[i];
+        if (v.keys[i] == "err_code" && child.type == json::Value::Type::Number) {
+            const long long code = std::strtoll(child.text.c_str(), nullptr, 10);
+            if (code != 0) {
+                return code;
+            }
+        } else if (const long long code = firstErrCode(child)) {
+            return code;
+        }
+    }
+    return 0;
+}
+
+}  // namespace
+
+long long replyErrCode(std::string const& reply) {
+    json::Value root;
+    if (!json::parse(reply, root)) {
+        return -1;
+    }
+    return firstErrCode(root);
 }
 
 std::string idFromSysinfo(std::string const& reply, int plugNumber) {

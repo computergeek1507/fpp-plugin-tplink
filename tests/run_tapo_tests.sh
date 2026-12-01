@@ -11,6 +11,13 @@ c++ -std=c++17 -Wall -Wextra -O1 -o tapo_tests tapo_tests.cpp \
     ../src/core/Klap.cpp ../src/core/TapoClient.cpp ../src/core/MiniJson.cpp \
     $(pkg-config --cflags --libs libcrypto 2>/dev/null || echo -lcrypto) -lpthread
 
+c++ -std=c++17 -Wall -Wextra -O1 -Istubs -I../src -o device_tests device_tests.cpp \
+    ../src/TPLinkSwitch.cpp ../src/TPLinkLight.cpp ../src/TPLinkItem.cpp \
+    ../src/BaseSwitch.cpp ../src/BaseLight.cpp ../src/BaseItem.cpp \
+    ../src/core/RelaySender.cpp ../src/core/KasaProtocol.cpp ../src/core/KasaSocket.cpp \
+    ../src/core/Klap.cpp ../src/core/TapoClient.cpp ../src/core/MiniJson.cpp \
+    $(pkg-config --cflags --libs libcrypto 2>/dev/null || echo -lcrypto) -lpthread
+
 # Known answers from python-kasa for the hash and cipher checks.
 eval "$("$PYTHON" - <<'PY'
 from kasa.credentials import Credentials
@@ -37,6 +44,7 @@ for _ in $(seq 50); do
 done
 
 ./tapo_tests "$PORT"
+./device_tests "$PORT"
 
 # The settings page's PHP must produce the same hashes as python-kasa.
 if command -v php >/dev/null; then

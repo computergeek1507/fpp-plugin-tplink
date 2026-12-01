@@ -331,6 +331,12 @@ std::string childIdAt(json::Value const& result, int position) {
     return id != nullptr ? id->asString() : std::string();
 }
 
+char const* const kNotSmartError = "the device answered with old Kasa (IOT) commands, not SMART";
+
+bool isNotSmartError(std::string const& error) {
+    return error.compare(0, std::strlen(kNotSmartError), kNotSmartError) == 0;
+}
+
 std::string describeError(long long code) {
     std::string text = "device error " + std::to_string(code);
     switch (code) {
@@ -659,6 +665,11 @@ bool Client::call(std::string const& method, std::string const& paramsJson, json
         json::Value reply;
         if (!json::parse(replyText, reply) || reply.type != json::Value::Type::Object) {
             return fail(error, "reply is not JSON: " + replyText.substr(0, 200));
+        }
+        if (reply.member("error_code") == nullptr) {
+            // No SMART envelope: a Kasa device that carries its old IOT
+            // commands over KLAP answers {"method":{"err_code":-1,...},...}.
+            return fail(error, std::string(kNotSmartError) + ": " + replyText.substr(0, 200));
         }
         const long long code = numberOf(reply.member("error_code"));
         if (code != 0) {

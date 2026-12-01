@@ -52,5 +52,9 @@ std::string addressedCommand(std::string const& command, int plugNumber, std::st
 // child `plugNumber` (counting from 1). Empty when the reply has no such id.
 std::string idFromSysinfo(std::string const& reply, int plugNumber);
 
+// The first non-zero "err_code" anywhere in a reply, 0 when there is none, or
+// -1 when the reply is not JSON.
+long long replyErrCode(std::string const& reply);
+
 }  // namespace kasa
 }  // namespace tplink

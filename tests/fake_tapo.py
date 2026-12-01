@@ -9,18 +9,24 @@ The device behind it is a small model: a plug with a relay and an LED, three
 strip outlets, and a colour bulb's hue/saturation/brightness. Tests steer it
 and read what it saw over plain JSON at /test/*.
 
+It also answers the old Kasa protocol (XOR on TCP) on PORT+1, with the same
+IOT command handling, for tests of plugs that still use port 9999.
+
 Usage: fake_tapo.py PORT
 """
 
 import hashlib
 import json
 import secrets
+import socketserver
+import struct
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from kasa.credentials import Credentials
+from kasa.transports.xortransport import XorEncryption
 from kasa.transports.klaptransport import (
     KlapEncryptionSession,
     KlapTransport,
@@ -39,6 +45,9 @@ def fresh_state():
         "fail_next_403": 0,       # answer this many requests with HTTP 403
         "fail_next_code": 0,      # answer the next request with this error_code
         "chunked": False,         # send replies with Transfer-Encoding: chunked
+        "iot_only": False,        # a Kasa device (EP40 on newer firmware) that does
+                                  # KLAP but only knows the old IOT commands
+        "smart_only": False,      # a Tapo device: IOT requests get a SMART error
         # What the device saw
         "handshakes": 0,
         "requests": [],
@@ -50,10 +59,13 @@ def fresh_state():
             "child-bbb": {"position": 2, "device_on": False},
             "child-ccc": {"position": 3, "device_on": False},
         },
+        "iot_children": {"80063B00": False, "80063B01": False},  # EP40 outlets
+        "led_off": 0,
         "hue": 0,
         "saturation": 0,
         "brightness": 100,
         "color_temp": 0,
+        "transition_period": -1,
     }
 
 
@@ -107,16 +119,56 @@ def handle_smart(req):
     raise ValueError(-1002)
 
 
+LIGHTING = "smartlife.iot.smartbulb.lightingservice"
+
+
+def is_iot(req):
+    return "system" in req or LIGHTING in req
+
+
 def handle_iot(req):
     """The old Kasa command set, as Kasa devices that moved to KLAP still speak it."""
+    if LIGHTING in req:
+        state = req[LIGHTING].get("transition_light_state", {})
+        if "on_off" in state:
+            STATE["device_on"] = bool(state["on_off"])
+        for key in ("hue", "saturation", "brightness", "color_temp"):
+            if key in state:
+                STATE[key] = state[key]
+        if "transition_period" in state:
+            STATE["transition_period"] = state["transition_period"]
+        return {LIGHTING: {"transition_light_state": {"on_off": 1 if STATE["device_on"] else 0, "err_code": 0}}}
     system = req["system"]
+    child_ids = (req.get("context") or {}).get("child_ids")
     if "get_sysinfo" in system:
-        return {"system": {"get_sysinfo": {"alias": "Kasa on KLAP", "model": "HS100(US)", "deviceId": "DEV123",
-                                           "relay_state": 1 if STATE["device_on"] else 0, "err_code": 0}}}
+        info = {"alias": "Kasa on KLAP", "model": "HS100(US)", "deviceId": "DEV123",
+                "relay_state": 1 if STATE["device_on"] else 0, "led_off": STATE["led_off"], "err_code": 0}
+        if STATE["iot_only"]:
+            info["model"] = "EP40(US)"
+            info["children"] = [{"id": cid, "state": 1 if on else 0, "alias": "Outlet"}
+                                for cid, on in STATE["iot_children"].items()]
+            info["child_num"] = len(info["children"])
+        return {"system": {"get_sysinfo": info}}
     if "set_relay_state" in system:
-        STATE["device_on"] = bool(system["set_relay_state"]["state"])
+        on = bool(system["set_relay_state"]["state"])
+        if child_ids:
+            for cid in child_ids:
+                if cid not in STATE["iot_children"]:
+                    return {"system": {"set_relay_state": {"err_code": -14, "err_msg": "entry not exist"}}}
+                STATE["iot_children"][cid] = on
+        else:
+            STATE["device_on"] = on
         return {"system": {"set_relay_state": {"err_code": 0}}}
+    if "set_led_off" in system:
+        STATE["led_off"] = system["set_led_off"]["off"]
+        return {"system": {"set_led_off": {"err_code": 0}}}
     return {"system": {"err_code": -1}}
+
+
+def handle_not_iot(req):
+    """What an IOT-only device makes of a SMART request: every top-level key is
+    an unknown module to it."""
+    return {key: {"err_code": -1, "err_msg": "module not support"} for key in req}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -233,8 +285,12 @@ class Handler(BaseHTTPRequestHandler):
         session._generate_cipher()
         req = json.loads(session.decrypt(payload))
         STATE["requests"].append(req)
-        if "system" in req:
+        if is_iot(req) and STATE["smart_only"]:
+            resp = {"error_code": -1003}  # JSON_FORMAT_ERROR, as a Tapo plug answers
+        elif is_iot(req):
             resp = handle_iot(req)
+        elif STATE["iot_only"]:
+            resp = handle_not_iot(req)
         elif STATE["fail_next_code"]:
             resp = {"error_code": STATE["fail_next_code"]}
             STATE["fail_next_code"] = 0
@@ -249,10 +305,39 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200, enc)
 
 
+class LegacyHandler(socketserver.BaseRequestHandler):
+    """The old Kasa protocol: 4-byte length, then XOR-encrypted JSON."""
+
+    def handle(self):
+        header = self.request.recv(4, socket_flags())
+        if len(header) < 4:
+            return
+        (length,) = struct.unpack(">I", header)
+        data = b""
+        while len(data) < length:
+            chunk = self.request.recv(length - len(data))
+            if not chunk:
+                return
+            data += chunk
+        with LOCK:
+            req = json.loads(XorEncryption.decrypt(data))
+            STATE["requests"].append(req)
+            resp = handle_iot(req) if is_iot(req) else {"err_code": -1}
+        self.request.sendall(XorEncryption.encrypt(json.dumps(resp)))
+
+
+def socket_flags():
+    import socket
+    return socket.MSG_WAITALL
+
+
 def main():
     port = int(sys.argv[1])
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    print(f"fake Tapo device on 127.0.0.1:{port}", flush=True)
+    legacy = socketserver.ThreadingTCPServer(("127.0.0.1", port + 1), LegacyHandler)
+    legacy.daemon_threads = True
+    threading.Thread(target=legacy.serve_forever, daemon=True).start()
+    print(f"fake Tapo device on 127.0.0.1:{port} (legacy Kasa on {port + 1})", flush=True)
     server.serve_forever()
 
 

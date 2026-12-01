@@ -84,16 +84,14 @@ function tplinkSuggestType($family, $encrypt, $deviceType) {
     if (strtoupper($encrypt) == 'AES') {
         return 'Not supported (old firmware - update it in the Tapo app)';
     }
-    if (strpos($deviceType, 'IOT.') === 0) {
-        // A Kasa device whose firmware moved its old commands onto KLAP; the
-        // TPLink types notice the closed port 9999 and switch over by themselves.
-        return (stripos($deviceType, 'BULB') !== false) ? 'TPLink Light' : 'TPLink Switch/Plug';
+    // One light type and one switch type for every TP-Link device, Kasa or
+    // Tapo: they find out for themselves whether to use 9999 or KLAP and which
+    // commands the device takes.
+    if (stripos($deviceType, 'BULB') !== false) {
+        return 'TPLink Light';
     }
-    if (strpos($deviceType, 'BULB') !== false) {
-        return 'KasaKLAP Light';
-    }
-    if (strpos($deviceType, 'PLUG') !== false || strpos($deviceType, 'SWITCH') !== false) {
-        return 'KasaKLAP Switch';
+    if (stripos($deviceType, 'PLUG') !== false || stripos($deviceType, 'SWITCH') !== false) {
+        return 'TPLink Switch/Plug';
     }
     return 'Not supported (' . $deviceType . ')';
 }
@@ -104,8 +102,6 @@ function tplinkTypeCode($suggestion) {
     $codes = array(
         'TPLink Light' => 'light',
         'TPLink Switch/Plug' => 'switch',
-        'KasaKLAP Light' => 'kasaklaplight',
-        'KasaKLAP Switch' => 'kasaklapswitch',
     );
     return isset($codes[$suggestion]) ? $codes[$suggestion] : '';
 }
