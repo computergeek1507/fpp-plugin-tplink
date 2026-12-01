@@ -11,7 +11,8 @@
 static std::vector<std::string> g_sent;
 
 // ---- fake TPLinkItem (no sockets) ----
-TPLinkItem::TPLinkItem(std::string const& ip, unsigned int startChannel, tplink::tapo::Credentials const& c)
+TPLinkItem::TPLinkItem(std::string const& ip, unsigned int startChannel, tplink::tapo::Credentials const& c,
+                       uint16_t, uint16_t)
     : BaseItem(ip, startChannel), m_klapCredentials(c) {}
 TPLinkItem::~TPLinkItem() {}
 std::string TPLinkItem::getInfo() { return ""; }

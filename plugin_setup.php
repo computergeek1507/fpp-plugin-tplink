@@ -105,9 +105,11 @@ var tplinkConfig = <? echo json_encode($pluginJson, JSON_PRETTY_PRINT); ?>;
 var uniqueId = 1;
 var modelOptions = "";
 function AddTPLinkItem(type) {
-    // Earlier versions called these types tapolight/taposwitch.
+    // Earlier versions called these types tapolight/taposwitch. Every TP-Link
+    // plug, Kasa or Tapo, is now the one "switch" type; the plugin works out
+    // how to talk to it, so the old Tapo/KasaKLAP switch types become that.
     if (type == 'tapolight') { type = 'kasaklaplight'; }
-    if (type == 'taposwitch') { type = 'kasaklapswitch'; }
+    if (type == 'taposwitch' || type == 'kasaklapswitch') { type = 'switch'; }
     var id = $("#tplinkTableBody > tr").length + 1;
     var html = "<tr class='fppTableRow";
     if (id % 2 != 0) {
@@ -121,7 +123,7 @@ function AddTPLinkItem(type) {
     if(type == 'light') {html += " selected ";}
     html += ">TPLink Light</option><option value='switch'";
     if(type == 'switch') {html += " selected ";}
-    html += ">TPLink Switch/Plug</option><option value='goveelight'";
+    html += ">TPLink Switch/Plug (Kasa or Tapo)</option><option value='goveelight'";
     if(type == 'goveelight') {html += " selected ";}
     html += ">Govee Light</option><option value='tasmotalight'";
     if(type == 'tasmotalight') {html += " selected ";}
@@ -129,10 +131,8 @@ function AddTPLinkItem(type) {
     if(type == 'tasmotaswitch') {html += " selected ";}
     html += ">Tasmota Switch</option><option value='kasaklaplight'";
     if(type == 'kasaklaplight') {html += " selected ";}
-    html += ">KasaKLAP Light</option><option value='kasaklapswitch'";
-    if(type == 'kasaklapswitch') {html += " selected ";}
-    html += ">KasaKLAP Switch</option></select>";
-    var plugDisplay = (type == 'switch' || type == 'tasmotaswitch' || type == 'kasaklapswitch') ? '' : 'display: none;';
+    html += ">KasaKLAP Light</option></select>";
+    var plugDisplay = (type == 'switch' || type == 'tasmotaswitch') ? '' : 'display: none;';
     html += "<td><input type='number' value='0' min='0' max='10' class='plugnum' style='" + plugDisplay + "' />";
     html += "</tr>";
     //selected
@@ -224,7 +224,7 @@ $(document).ready(function() {
     $('#tplinkTableBody').on('change', '.devicetype', function() {
         var row = $(this).closest('tr');
         var val = $(this).val();
-        var isPlug = (val == 'switch' || val == 'tasmotaswitch' || val == 'kasaklapswitch');
+        var isPlug = (val == 'switch' || val == 'tasmotaswitch');
         row.find('.plugnum').toggle(isPlug);
     });
 });

@@ -9,18 +9,24 @@ The device behind it is a small model: a plug with a relay and an LED, three
 strip outlets, and a colour bulb's hue/saturation/brightness. Tests steer it
 and read what it saw over plain JSON at /test/*.
 
+It also answers the old Kasa protocol (XOR on TCP) on PORT+1, with the same
+IOT command handling, for tests of plugs that still use port 9999.
+
 Usage: fake_tapo.py PORT
 """
 
 import hashlib
 import json
 import secrets
+import socketserver
+import struct
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from kasa.credentials import Credentials
+from kasa.transports.xortransport import XorEncryption
 from kasa.transports.klaptransport import (
     KlapEncryptionSession,
     KlapTransport,
@@ -41,6 +47,7 @@ def fresh_state():
         "chunked": False,         # send replies with Transfer-Encoding: chunked
         "iot_only": False,        # a Kasa device (EP40 on newer firmware) that does
                                   # KLAP but only knows the old IOT commands
+        "smart_only": False,      # a Tapo device: IOT requests get a SMART error
         # What the device saw
         "handshakes": 0,
         "requests": [],
@@ -260,7 +267,9 @@ class Handler(BaseHTTPRequestHandler):
         session._generate_cipher()
         req = json.loads(session.decrypt(payload))
         STATE["requests"].append(req)
-        if "system" in req:
+        if "system" in req and STATE["smart_only"]:
+            resp = {"error_code": -1003}  # JSON_FORMAT_ERROR, as a Tapo plug answers
+        elif "system" in req:
             resp = handle_iot(req)
         elif STATE["iot_only"]:
             resp = handle_not_iot(req)
@@ -278,10 +287,39 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200, enc)
 
 
+class LegacyHandler(socketserver.BaseRequestHandler):
+    """The old Kasa protocol: 4-byte length, then XOR-encrypted JSON."""
+
+    def handle(self):
+        header = self.request.recv(4, socket_flags())
+        if len(header) < 4:
+            return
+        (length,) = struct.unpack(">I", header)
+        data = b""
+        while len(data) < length:
+            chunk = self.request.recv(length - len(data))
+            if not chunk:
+                return
+            data += chunk
+        with LOCK:
+            req = json.loads(XorEncryption.decrypt(data))
+            STATE["requests"].append(req)
+            resp = handle_iot(req) if "system" in req else {"err_code": -1}
+        self.request.sendall(XorEncryption.encrypt(json.dumps(resp)))
+
+
+def socket_flags():
+    import socket
+    return socket.MSG_WAITALL
+
+
 def main():
     port = int(sys.argv[1])
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    print(f"fake Tapo device on 127.0.0.1:{port}", flush=True)
+    legacy = socketserver.ThreadingTCPServer(("127.0.0.1", port + 1), LegacyHandler)
+    legacy.daemon_threads = True
+    threading.Thread(target=legacy.serve_forever, daemon=True).start()
+    print(f"fake Tapo device on 127.0.0.1:{port} (legacy Kasa on {port + 1})", flush=True)
     server.serve_forever()
 
 

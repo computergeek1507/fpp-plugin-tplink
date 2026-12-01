@@ -93,7 +93,8 @@ function tplinkSuggestType($family, $encrypt, $deviceType) {
         return 'KasaKLAP Light';
     }
     if (strpos($deviceType, 'PLUG') !== false || strpos($deviceType, 'SWITCH') !== false) {
-        return 'KasaKLAP Switch';
+        // One type for every TP-Link plug; it finds the Tapo commands itself.
+        return 'TPLink Switch/Plug';
     }
     return 'Not supported (' . $deviceType . ')';
 }
@@ -105,7 +106,6 @@ function tplinkTypeCode($suggestion) {
         'TPLink Light' => 'light',
         'TPLink Switch/Plug' => 'switch',
         'KasaKLAP Light' => 'kasaklaplight',
-        'KasaKLAP Switch' => 'kasaklapswitch',
     );
     return isset($codes[$suggestion]) ? $codes[$suggestion] : '';
 }

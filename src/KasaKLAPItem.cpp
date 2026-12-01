@@ -7,28 +7,6 @@
 #include <cstdlib>
 #include <exception>
 
-namespace {
-
-// The first non-zero "err_code" anywhere in an IOT reply, or 0.
-long long firstErrCode(tplink::json::Value const& v) {
-    if (v.type != tplink::json::Value::Type::Object) {
-        return 0;
-    }
-    for (size_t i = 0; i < v.keys.size() && i < v.values.size(); ++i) {
-        tplink::json::Value const& child = v.values[i];
-        if (v.keys[i] == "err_code" && child.type == tplink::json::Value::Type::Number) {
-            const long long code = std::strtoll(child.text.c_str(), nullptr, 10);
-            if (code != 0) {
-                return code;
-            }
-        } else if (const long long code = firstErrCode(child)) {
-            return code;
-        }
-    }
-    return 0;
-}
-
-}  // namespace
 
 KasaKLAPItem::KasaKLAPItem(std::string const& ip, unsigned int startChannel, tplink::tapo::Credentials const& credentials,
                            uint16_t port) :
@@ -144,11 +122,7 @@ bool KasaKLAPItem::iotRequest(std::string const& json, std::string& reply, std::
         options.cancel = cancel;
         ok = m_client->request(json, reply, options, &error);
         if (ok) {
-            tplink::json::Value root;
-            if (!tplink::json::parse(reply, root)) {
-                ok = false;
-                error = "reply is not JSON: " + reply.substr(0, 200);
-            } else if (const long long code = firstErrCode(root)) {
+            if (const long long code = tplink::kasa::replyErrCode(reply)) {
                 ok = false;
                 error = "device error " + std::to_string(code) + ": " + reply.substr(0, 200);
             }
