@@ -42,11 +42,7 @@ bool KasaKLAPLight::setLightOff() {
 }
 
 bool KasaKLAPLight::setLightOnRGB(uint8_t r, uint8_t g, uint8_t b, int color_Temp, int period) {
-    float h, si, sv, i, v;
-    RGBtoHSIV(r / 255.0f, g / 255.0f, b / 255.0f, h, si, sv, i, v);
-
-    int ih = static_cast<int>(h + 0.5f);
-    int isv = static_cast<int>(sv * 100 + 0.5f);
-    int iv = static_cast<int>(v * 100 + 0.5f);
-    return setLightOnHSV(ih, isv, iv, color_Temp, period);
+    int hue, saturation, brightness;
+    RGBToHueSatBright(r, g, b, hue, saturation, brightness);
+    return setLightOnHSV(hue, saturation, brightness, color_Temp, period);
 }

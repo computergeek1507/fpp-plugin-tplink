@@ -36,3 +36,6 @@
 tests/tplink_tests
 tests/*.dSYM/
 tests/tapo_tests
+
+# test build artifacts
+tests/light_color_tests
