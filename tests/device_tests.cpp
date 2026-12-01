@@ -1,8 +1,10 @@
-// Tests TPLinkSwitch, the one switch class for every TP-Link plug, against
-// fake_tapo.py: a Kasa plug on port 9999, a Kasa EP40 that moved its old
-// commands onto KLAP, and a Tapo plug/strip that takes SMART commands.
+// Tests TPLinkSwitch and TPLinkLight, the one switch and one light class for
+// every TP-Link device, against fake_tapo.py: Kasa devices on port 9999, Kasa
+// devices that moved their old commands onto KLAP (newer EP40), and Tapo
+// devices that take SMART commands.
 // run_tapo_tests.sh builds and runs this with the fake device up.
 
+#include "TPLinkLight.h"
 #include "TPLinkSwitch.h"
 
 #include "core/MiniJson.h"
@@ -160,6 +162,48 @@ static void testTapoPlugAndRouteCache() {
     CHECK(requestCount() == before + 1);
 }
 
+static long long stateNum(char const* key) { return num(state().member(key)); }
+
+static void testKasaBulbLegacy() {
+    std::puts("a Kasa bulb on port 9999 gets the old commands, with the fade time");
+    fresh("");
+    TPLinkLight bulb("127.0.0.1", 0, tapo::Credentials(), legacyPort(), g_port);
+    CHECK(bulb.setLightOnRGB(255, 128, 0, 0, 500));  // orange
+    Value st = state();
+    CHECK(flag(st.member("device_on")));
+    CHECK(num(st.member("hue")) == 30 && num(st.member("saturation")) == 100 && num(st.member("brightness")) == 100);
+    CHECK(num(st.member("transition_period")) == 500);
+    CHECK(num(st.member("handshakes")) == 0);
+    CHECK(bulb.setLightOff());
+    CHECK(!flag(state().member("device_on")));
+}
+
+static void testKasaBulbOverKlap() {
+    std::puts("a Kasa bulb with port 9999 closed gets the old commands over KLAP");
+    fresh("{\"version\":1}");
+    TPLinkLight bulb("127.0.0.1", 0, creds(), closedPort(), g_port);
+    CHECK(bulb.setLightOnHSV(200, 60, 70, 0, 250));
+    CHECK(stateNum("hue") == 200 && stateNum("saturation") == 60 && stateNum("brightness") == 70);
+    CHECK(stateNum("transition_period") == 250);
+    CHECK(TPLinkItem::knownRoute("127.0.0.1") == TPLinkItem::Route::KlapIot);
+}
+
+static void testTapoBulb() {
+    std::puts("a Tapo bulb gets SMART commands from the same class");
+    fresh("{\"smart_only\":true}");
+    TPLinkLight bulb("127.0.0.1", 0, creds(), closedPort(), g_port);
+    CHECK(bulb.setLightOnHSV(120, 50, 40));
+    Value st = state();
+    CHECK(flag(st.member("device_on")));
+    CHECK(num(st.member("hue")) == 120 && num(st.member("saturation")) == 50 && num(st.member("brightness")) == 40);
+    CHECK(num(st.member("transition_period")) == -1);  // no IOT command reached it
+    CHECK(TPLinkItem::knownRoute("127.0.0.1") == TPLinkItem::Route::KlapSmart);
+    CHECK(bulb.setLightOnHSV(0, 0, 80, 2700));
+    CHECK(stateNum("color_temp") == 2700 && stateNum("brightness") == 80);
+    CHECK(bulb.setLightOnRGB(0, 0, 0));  // black turns it off
+    CHECK(!flag(state().member("device_on")));
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) {
         std::fprintf(stderr, "usage: %s PORT\n", argv[0]);
@@ -171,6 +215,9 @@ int main(int argc, char** argv) {
     testEp40OverKlap();
     testTapoStrip();
     testTapoPlugAndRouteCache();
-    std::printf("%d switch checks, %d failures\n", g_checks, g_failures);
+    testKasaBulbLegacy();
+    testKasaBulbOverKlap();
+    testTapoBulb();
+    std::printf("%d device checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

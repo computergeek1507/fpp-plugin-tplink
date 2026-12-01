@@ -3,13 +3,16 @@
 #include "TPLinkItem.h"
 #include "BaseLight.h"
 
+// Any TP-Link bulb, Kasa or Tapo; see TPLinkItem for how it finds out which
+// commands the bulb takes. Kasa bulbs fade over `period` ms; Tapo bulbs have
+// no fade time and ignore it.
 class TPLinkLight : public TPLinkItem, public BaseLight{
 public:
+    // The ports are fixed on real devices; only the tests change them.
     TPLinkLight(std::string const& ip, unsigned int startChannel,
-                tplink::tapo::Credentials const& klapCredentials = tplink::tapo::Credentials());
+                tplink::tapo::Credentials const& klapCredentials = tplink::tapo::Credentials(),
+                uint16_t legacyPort = 9999, uint16_t klapPort = 80);
     virtual ~TPLinkLight();
-
-    //bool SendData( unsigned char *data) override;
 
     std::string GetType() const override { return "TPLinkLight"; }
 
@@ -18,6 +21,6 @@ public:
     bool setLightOff() override;
 
 private:
-    //void outputData( uint8_t r ,uint8_t g ,uint8_t b );
-    //void RGBtoHSIV(float fR, float fG, float fB, float& fH, float& fSI, float& fSV,float& fI, float& fV);
+    bool sendIot(std::string const& cmd);
+    bool sendSmart(std::string const& paramsJson);
 };

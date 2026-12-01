@@ -18,29 +18,25 @@ In more detail, for TPLink Switch/Plug and Tasmota Switch entries:
 
 The commands (TPLink Set Switch, TPLink Toggle Switch, TPLink All Switches On, Off and Toggle) work as before.
 
-## TP-Link plugs and strips: one type for Kasa and Tapo
+## TP-Link devices: one type for Kasa and Tapo
 
-Every TP-Link plug and power strip, Kasa or Tapo, is added as **TPLink Switch/Plug**. The first time the plugin talks to it, it works out how, and remembers for that IP address until FPP restarts:
+Every TP-Link plug and power strip, Kasa or Tapo, is added as **TPLink Switch/Plug**, and every bulb as **TPLink Light**. The first time the plugin talks to it, it works out how, and remembers for that IP address until FPP restarts:
 
 1. the old Kasa commands on TCP 9999 (no account needed),
 2. the same commands over KLAP, for Kasa firmware that closed port 9999 (for example HS100 hardware 4.1, newer EP40s), or
-3. the newer SMART commands over KLAP, for Tapo plugs and strips and newer Kasa models (KP125M, EP25 2.6+).
+3. the newer SMART commands over KLAP, for Tapo plugs, strips and bulbs and newer Kasa models (KP125M, EP25 2.6+).
 
-Entries saved as KasaKLAP Switch or Tapo Switch by earlier versions keep working and show as TPLink Switch/Plug. In FPP commands the switch types `kasaklap` and `tapo` still work and mean the same as `tplink`.
+Entries saved as KasaKLAP Switch/Light or Tapo Switch/Light by earlier versions keep working and show as TPLink Switch/Plug and TPLink Light. In FPP commands the types `kasaklap` and `tapo` still work and mean the same as `tplink`. Kasa bulbs fade over the command's delay (`period`); Tapo bulbs have no fade time.
 
 ## Tapo devices and KLAP
 
-Tapo bulbs, and Kasa bulbs that use TP-Link's SMART commands, are added as **KasaKLAP Light** (called Tapo Light in earlier versions). Plugs and strips use TPLink Switch/Plug, above. KLAP devices are controlled directly over the local network (TP-Link's KLAP protocol on port 80), with no cloud and no Python. Commands take a few tens of milliseconds once a session is open; the session is kept and reused for hours.
+KLAP devices are controlled directly over the local network (TP-Link's KLAP protocol on port 80), with no cloud and no Python. Commands take a few tens of milliseconds once a session is open; the session is kept and reused for hours.
 
 - Enter your TP-Link ID (the email and password you use in the Kasa or Tapo app) once, under **Kasa/Tapo Account** on the plugin's settings page. Every Tapo device, and every Kasa device on KLAP, uses it.
 - The password itself is not stored. The plugin keeps only the hash of the email and password that the devices check during login (`TapoAuthV1`/`TapoAuthV2`), so the Tapo account password never sits on the FPP box or in its backups. The hash still lets FPP control your devices on the local network, so treat backups as you would any device credential.
 - Newer Tapo firmware only allows local control after you turn on **Third-Party Compatibility** in the Tapo app (Me → Third-Party Services).
 - For a power strip, set the Plug ID to the outlet number (1, 2, 3...). Plug ID 0 switches the whole strip.
 - Devices on old firmware that predates KLAP are not supported; update their firmware in the Tapo app.
-
-### Kasa bulbs on KLAP
-
-Some Kasa bulbs closed the old TCP 9999 port in a firmware update and now take their usual commands over KLAP. Add them as **TPLink Light** as usual: when port 9999 refuses the connection (or stops answering), the plugin switches that device to KLAP by itself and logs it. These devices log in with the account entered under **Kasa/Tapo Account**, or with the Kasa factory default if they still accept it.
 
 ## Tests
 

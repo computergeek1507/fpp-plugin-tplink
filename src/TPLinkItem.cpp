@@ -80,7 +80,69 @@ TPLinkItem::~TPLinkItem() {
 }
 
 std::string TPLinkItem::getInfo() {
+    if (dialect(nullptr) == Dialect::Smart) {
+        tplink::json::Value result;
+        return smartCall("get_device_info", "", result, nullptr) ? tplink::tapo::toJson(result) : std::string();
+    }
     return sendCmd(tplink::kasa::sysinfoCommand(0));
+}
+
+TPLinkItem::Dialect TPLinkItem::dialect(std::atomic<bool> const* cancel, int sysinfoPlug, std::string* iotSysinfo) {
+    switch (knownRoute(m_ipAddress)) {
+    case Route::Legacy:
+    case Route::KlapIot:
+        return Dialect::Iot;
+    case Route::KlapSmart:
+        return Dialect::Smart;
+    case Route::Unknown:
+        break;
+    }
+    // Ask the old way first (9999, then KLAP if 9999 is closed): no account
+    // is needed for a Kasa device that still answers on 9999.
+    const std::string reply = sendCmd(tplink::kasa::sysinfoCommand(sysinfoPlug), cancel);
+    if (reply.empty()) {
+        return Dialect::Unknown;
+    }
+    tplink::json::Value root;
+    if (tplink::json::parse(reply, root) && root.member("system") != nullptr) {
+        if (iotSysinfo != nullptr) {
+            *iotSysinfo = reply;
+        }
+        return Dialect::Iot;
+    }
+    // It answered over KLAP, but not in the old format: a SMART device.
+    tplink::json::Value result;
+    if (smartCall("get_device_info", "", result, cancel)) {
+        LogInfo(VB_PLUGIN, "TPLink %s takes the newer (Tapo) commands; using those for it\n", m_ipAddress.c_str());
+        rememberRoute(m_ipAddress, Route::KlapSmart);
+        return Dialect::Smart;
+    }
+    return Dialect::Unknown;
+}
+
+bool TPLinkItem::smartCall(std::string const& method, std::string const& paramsJson, tplink::json::Value& result,
+                           std::atomic<bool> const* cancel, std::string const& childId) {
+    std::string error;
+    bool ok = false;
+    try {
+        tplink::tapo::Options options;
+        options.cancel = cancel;
+        auto client = smartClient();
+        ok = childId.empty() ? client->call(method, paramsJson, result, options, &error)
+                             : client->callChild(childId, method, paramsJson, result, options, &error);
+    } catch (std::exception const& ex) {
+        error = ex.what();
+    }
+    if (ok) {
+        if (m_unreachable.exchange(false)) {
+            LogInfo(VB_PLUGIN, "TPLink %s is answering again\n", m_ipAddress.c_str());
+        }
+    } else if (!m_unreachable.exchange(true)) {
+        LogWarn(VB_PLUGIN, "TPLink %s: %s failed: %s\n", m_ipAddress.c_str(), method.c_str(), error.c_str());
+    } else {
+        LogDebug(VB_PLUGIN, "TPLink %s: %s failed: %s\n", m_ipAddress.c_str(), method.c_str(), error.c_str());
+    }
+    return ok;
 }
 
 std::string TPLinkItem::sendCmd(std::string const& cmd, std::atomic<bool> const* cancel) {

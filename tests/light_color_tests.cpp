@@ -16,6 +16,12 @@ TPLinkItem::TPLinkItem(std::string const& ip, unsigned int startChannel, tplink:
     : BaseItem(ip, startChannel), m_klapCredentials(c) {}
 TPLinkItem::~TPLinkItem() {}
 std::string TPLinkItem::getInfo() { return ""; }
+// A Kasa bulb: the old commands, which carry the colour fields checked below.
+TPLinkItem::Dialect TPLinkItem::dialect(std::atomic<bool> const*, int, std::string*) { return Dialect::Iot; }
+bool TPLinkItem::smartCall(std::string const&, std::string const&, tplink::json::Value&, std::atomic<bool> const*,
+                           std::string const&) {
+    return false;
+}
 std::string TPLinkItem::sendCmd(std::string const& cmd, std::atomic<bool> const*) {
     g_sent.push_back(cmd);
     return "{\"ok\":1}";

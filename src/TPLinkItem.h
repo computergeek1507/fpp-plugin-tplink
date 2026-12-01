@@ -2,6 +2,7 @@
 
 #include "BaseItem.h"
 
+#include "core/MiniJson.h"
 #include "core/TapoClient.h"
 
 #include <memory>
@@ -16,10 +17,13 @@
 //#include "common.h"
 #include "log.h"
 
-// A TP-Link device reached by IP. Sends the old Kasa ("IOT") commands on TCP
-// 9999, and carries them over KLAP instead when the device no longer answers
-// there, as Kasa firmware that moved to KLAP does. Subclasses that also speak
-// the newer SMART commands (Tapo) get the KLAP client from smartClient().
+// A TP-Link device reached by IP: Kasa or Tapo. The first command finds out
+// how to talk to it (dialect()) and the answer is kept per IP:
+//   - the old Kasa ("IOT") commands on TCP 9999 (no account needed),
+//   - the same commands over KLAP (Kasa firmware that moved to KLAP, e.g.
+//     newer EP40s), or
+//   - the newer SMART commands over KLAP (Tapo, newer Kasa models).
+// KLAP uses the one Kasa/Tapo account from the plugin's settings.
 class TPLinkItem  : virtual public BaseItem {
 public:
     // How a device is reached, learnt the first time it answers. Kept per IP
@@ -46,6 +50,19 @@ public:
     std::string getInfo();
 
 protected:
+    // Which command set the device takes; Unknown while it can't be reached.
+    enum class Dialect { Unknown, Iot, Smart };
+    // Asks the device the first time (an IOT get_sysinfo, on 9999 and then
+    // over KLAP, then a SMART get_device_info) and uses the per-IP route after
+    // that. `sysinfoPlug` other than 0 asks for a strip's children; when the
+    // device answers IOT, its sysinfo reply is put in `iotSysinfo`.
+    Dialect dialect(std::atomic<bool> const* cancel, int sysinfoPlug = 0, std::string* iotSysinfo = nullptr);
+
+    // One SMART request over KLAP (to strip outlet `childId` when given).
+    // Logs the first failure as a warning, repeats at debug level.
+    bool smartCall(std::string const& method, std::string const& paramsJson, tplink::json::Value& result,
+                   std::atomic<bool> const* cancel, std::string const& childId = std::string());
+
     // Sends one IOT command and returns the device's decrypted reply, or ""
     // when it fails. When `cancel` is given, a slow exchange gives up as soon
     // as it turns true.

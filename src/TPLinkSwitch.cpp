@@ -35,40 +35,16 @@ void TPLinkSwitch::setDeviceId(std::string const& id) {
     m_deviceId = id;
 }
 
-TPLinkSwitch::Dialect TPLinkSwitch::dialect(std::atomic<bool> const* cancel) {
-    switch (knownRoute(m_ipAddress)) {
-    case Route::Legacy:
-    case Route::KlapIot:
-        return Dialect::Iot;
-    case Route::KlapSmart:
-        return Dialect::Smart;
-    case Route::Unknown:
-        break;
-    }
-    // Ask the old way first (9999, then KLAP if 9999 is closed): no account
-    // is needed for a Kasa device that still answers on 9999.
-    const std::string reply = sendCmd(tplink::kasa::sysinfoCommand(m_plug_num), cancel);
-    if (reply.empty()) {
-        return Dialect::Unknown;
-    }
-    tplink::json::Value root;
-    if (tplink::json::parse(reply, root) && root.member("system") != nullptr) {
-        if (m_plug_num > 0) {
-            const std::string id = tplink::kasa::idFromSysinfo(reply, m_plug_num);
-            if (!id.empty()) {
-                setDeviceId(id);
-            }
+TPLinkSwitch::Dialect TPLinkSwitch::switchDialect(std::atomic<bool> const* cancel) {
+    std::string sysinfo;
+    const Dialect d = dialect(cancel, m_plug_num, &sysinfo);
+    if (d == Dialect::Iot && m_plug_num > 0 && !sysinfo.empty() && deviceId().empty()) {
+        const std::string id = tplink::kasa::idFromSysinfo(sysinfo, m_plug_num);
+        if (!id.empty()) {
+            setDeviceId(id);
         }
-        return Dialect::Iot;
     }
-    // It answered over KLAP, but not in the old format: a SMART device.
-    tplink::json::Value result;
-    if (smartCall("get_device_info", "", result, cancel)) {
-        LogInfo(VB_PLUGIN, "TPLink %s takes the newer (Tapo) commands; using those for it\n", m_ipAddress.c_str());
-        rememberRoute(m_ipAddress, Route::KlapSmart);
-        return Dialect::Smart;
-    }
-    return Dialect::Unknown;
+    return d;
 }
 
 bool TPLinkSwitch::setRelayOn() {
@@ -92,7 +68,7 @@ bool TPLinkSwitch::setLedOn() {
 }
 
 bool TPLinkSwitch::sendRelay(bool on, std::atomic<bool> const* cancel) {
-    switch (dialect(cancel)) {
+    switch (switchDialect(cancel)) {
     case Dialect::Iot:
         return sendIotRelay(on, cancel);
     case Dialect::Smart:
@@ -105,7 +81,7 @@ bool TPLinkSwitch::sendRelay(bool on, std::atomic<bool> const* cancel) {
 }
 
 bool TPLinkSwitch::sendLed(bool on) {
-    switch (dialect(nullptr)) {
+    switch (switchDialect(nullptr)) {
     case Dialect::Iot:
         return sendIotLed(on);
     case Dialect::Smart:
@@ -183,32 +159,6 @@ bool TPLinkSwitch::sendIotLed(bool on) {
 }
 
 // ---- SMART (Tapo commands over KLAP) ----
-
-bool TPLinkSwitch::smartCall(std::string const& method, std::string const& paramsJson, tplink::json::Value& result,
-                             std::atomic<bool> const* cancel, std::string const& childId) {
-    std::string error;
-    bool ok = false;
-    try {
-        tplink::tapo::Options options;
-        options.cancel = cancel;
-        auto client = smartClient();
-        ok = childId.empty() ? client->call(method, paramsJson, result, options, &error)
-                             : client->callChild(childId, method, paramsJson, result, options, &error);
-    } catch (std::exception const& ex) {
-        error = ex.what();
-    }
-    if (ok) {
-        if (m_unreachable.exchange(false)) {
-            LogInfo(VB_PLUGIN, "TPLink %s is answering again\n", m_ipAddress.c_str());
-        }
-    } else if (!m_unreachable.exchange(true)) {
-        // The first failure loudly, repeats only at debug level.
-        LogWarn(VB_PLUGIN, "TPLink %s: %s failed: %s\n", m_ipAddress.c_str(), method.c_str(), error.c_str());
-    } else {
-        LogDebug(VB_PLUGIN, "TPLink %s: %s failed: %s\n", m_ipAddress.c_str(), method.c_str(), error.c_str());
-    }
-    return ok;
-}
 
 std::string TPLinkSwitch::smartOutletId(std::atomic<bool> const* cancel) {
     std::string id = deviceId();

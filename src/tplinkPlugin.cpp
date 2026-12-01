@@ -62,12 +62,11 @@
 #include "GoveeLight.h"
 #include "TasmotaLight.h"
 #include "TasmotaSwitch.h"
-#include "KasaKLAPLight.h"
 #include "core/TapoClient.h"
 
-#define LIGHT_TYPES {"tplink", "tasmota", "govee", "kasaklap"}
-// "kasaklap" (and the earlier "tapo") still work as switch types in saved
-// commands; they are the same TPLinkSwitch as "tplink".
+#define LIGHT_TYPES {"tplink", "tasmota", "govee"}
+// "kasaklap" (and the earlier "tapo") still work as types in saved commands;
+// they are the same TPLinkSwitch/TPLinkLight as "tplink".
 #define SWITCH_TYPES {"tplink", "tasmota"}
 
 using namespace std::chrono_literals;
@@ -675,12 +674,11 @@ public:
             tplinkItem = std::make_unique<GoveeLight>(ip, sc);
         } else if (devicetype.find("tasmota") != std::string::npos) {
             tplinkItem = std::make_unique<TasmotaLight>(ip, sc);
-        } else if (devicetype.find("kasaklap") != std::string::npos ||
-                   devicetype.find("tapo") != std::string::npos) {
-            // "tapo"/"tapolight" are what earlier versions called this type.
-            tplinkItem = std::make_unique<KasaKLAPLight>(ip, sc, _tapoCredentials);
         } else {
-            if (devicetype.find("tplink") == std::string::npos && devicetype.find("light") == std::string::npos) {
+            // Every TP-Link light type (tplink, kasaklap, and the earlier tapo)
+            // is the one TPLinkLight, which works out how to talk to the bulb.
+            if (devicetype.find("tplink") == std::string::npos && devicetype.find("kasaklap") == std::string::npos &&
+                devicetype.find("tapo") == std::string::npos && devicetype.find("light") == std::string::npos) {
                 LogInfo(VB_PLUGIN, "Devicetype not found '%s'", devicetype.c_str());
             }
             tplinkItem = std::make_unique<TPLinkLight>(ip, sc, _tapoCredentials);
@@ -732,13 +730,11 @@ public:
                 unsigned int sc =  config[i].get("startchannel",1).asInt();
                 if(!ip.empty()) {
                     std::unique_ptr<BaseItem> tplinkItem;
-                    // tapolight is the earlier name of kasaklaplight. kasaklapswitch
-                    // and taposwitch fall through to "switch": one TPLinkSwitch
-                    // handles every TP-Link plug and works out how to reach it.
-                    if (devicetype.find("kasaklaplight") != std::string::npos ||
-                        devicetype.find("tapolight") != std::string::npos) {
-                        tplinkItem = std::make_unique<KasaKLAPLight>(ip, sc, _tapoCredentials);
-                    } else if (devicetype.find("goveelight") != std::string::npos) {
+                    // kasaklaplight/tapolight and kasaklapswitch/taposwitch (the
+                    // earlier Tapo types) fall through to "light" and "switch": one
+                    // TPLinkLight and one TPLinkSwitch handle every TP-Link device
+                    // and work out how to reach it.
+                    if (devicetype.find("goveelight") != std::string::npos) {
                         tplinkItem = std::make_unique<GoveeLight>(ip, sc);
                     } else if (devicetype.find("tasmotalight") != std::string::npos) {
                         tplinkItem = std::make_unique<TasmotaLight>(ip, sc);

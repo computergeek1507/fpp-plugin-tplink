@@ -21,11 +21,11 @@ $d = $tapo['127.0.0.1'];
 check($d['model'] == 'P110(US)' && $d['type'] == 'SMART.TAPOPLUG' && $d['protocol'] == 'KLAP', "Tapo fields");
 check($d['suggest'] == 'TPLink Switch/Plug', "Tapo plug suggestion");
 check($d['code'] == 'switch', "Tapo plug devicetype code");
-check(tplinkTypeCode('KasaKLAP Light') == 'kasaklaplight' && tplinkTypeCode('TPLink Light') == 'light', "light codes");
+check(tplinkTypeCode('TPLink Light') == 'light' && tplinkTypeCode('KasaKLAP Light') == '', "light codes");
 check(tplinkTypeCode(tplinkSuggestType('tdp', 'AES', 'SMART.TAPOPLUG')) == '', "unsupported has no code");
 
 echo "suggested plugin types\n";
-check(tplinkSuggestType('tdp', 'KLAP', 'SMART.TAPOBULB') == 'KasaKLAP Light', "bulb");
+check(tplinkSuggestType('tdp', 'KLAP', 'SMART.TAPOBULB') == 'TPLink Light', "Tapo bulb");
 check(strpos(tplinkSuggestType('tdp', 'AES', 'SMART.TAPOPLUG'), 'old firmware') !== false, "AES firmware");
 check(tplinkSuggestType('tdp', 'KLAP', 'IOT.SMARTPLUGSWITCH') == 'TPLink Switch/Plug', "Kasa plug on KLAP");
 check(tplinkSuggestType('tdp', 'KLAP', 'IOT.SMARTBULB') == 'TPLink Light', "Kasa bulb on KLAP");

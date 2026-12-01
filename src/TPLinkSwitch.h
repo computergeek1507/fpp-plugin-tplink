@@ -8,13 +8,8 @@
 #include <mutex>
 #include <string>
 
-// Any TP-Link plug or power strip outlet (plug number 1 and up): Kasa or Tapo.
-// The first command finds out how to talk to it and the answer is kept per IP:
-//   - the old Kasa commands on TCP 9999 (no account needed),
-//   - the same commands over KLAP (Kasa firmware that moved to KLAP, e.g.
-//     newer EP40s), or
-//   - the SMART commands over KLAP (Tapo plugs and strips, newer Kasa models).
-// KLAP uses the one Kasa/Tapo account from the plugin's settings.
+// Any TP-Link plug or power strip outlet (plug number 1 and up), Kasa or
+// Tapo; see TPLinkItem for how it finds out which commands the device takes.
 class TPLinkSwitch : public TPLinkItem, public BaseSwitch{
 public:
     // The ports are fixed on real devices; only the tests change them.
@@ -36,9 +31,8 @@ protected:
     bool sendRelayState(bool on, std::atomic<bool> const& stop) override;
 
 private:
-    // Which command set the device takes; Unknown while it can't be reached.
-    enum class Dialect { Unknown, Iot, Smart };
-    Dialect dialect(std::atomic<bool> const* cancel);
+    // dialect(), also picking up a strip outlet's IOT id from the sysinfo.
+    Dialect switchDialect(std::atomic<bool> const* cancel);
 
     // The outlet's id: the IOT child id, or the SMART device_id. Looked up
     // once and cached; the sequence sender and the commands can both fill it.
@@ -55,8 +49,6 @@ private:
     bool sendIotLed(bool on);
 
     // SMART side
-    bool smartCall(std::string const& method, std::string const& paramsJson, tplink::json::Value& result,
-                   std::atomic<bool> const* cancel, std::string const& childId = std::string());
     std::string smartOutletId(std::atomic<bool> const* cancel);
     bool sendSmartRelay(bool on, std::atomic<bool> const* cancel);
     bool sendSmartLed(bool on);

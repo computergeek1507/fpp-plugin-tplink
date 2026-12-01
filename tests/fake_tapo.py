@@ -65,6 +65,7 @@ def fresh_state():
         "saturation": 0,
         "brightness": 100,
         "color_temp": 0,
+        "transition_period": -1,
     }
 
 
@@ -118,8 +119,25 @@ def handle_smart(req):
     raise ValueError(-1002)
 
 
+LIGHTING = "smartlife.iot.smartbulb.lightingservice"
+
+
+def is_iot(req):
+    return "system" in req or LIGHTING in req
+
+
 def handle_iot(req):
     """The old Kasa command set, as Kasa devices that moved to KLAP still speak it."""
+    if LIGHTING in req:
+        state = req[LIGHTING].get("transition_light_state", {})
+        if "on_off" in state:
+            STATE["device_on"] = bool(state["on_off"])
+        for key in ("hue", "saturation", "brightness", "color_temp"):
+            if key in state:
+                STATE[key] = state[key]
+        if "transition_period" in state:
+            STATE["transition_period"] = state["transition_period"]
+        return {LIGHTING: {"transition_light_state": {"on_off": 1 if STATE["device_on"] else 0, "err_code": 0}}}
     system = req["system"]
     child_ids = (req.get("context") or {}).get("child_ids")
     if "get_sysinfo" in system:
@@ -267,9 +285,9 @@ class Handler(BaseHTTPRequestHandler):
         session._generate_cipher()
         req = json.loads(session.decrypt(payload))
         STATE["requests"].append(req)
-        if "system" in req and STATE["smart_only"]:
+        if is_iot(req) and STATE["smart_only"]:
             resp = {"error_code": -1003}  # JSON_FORMAT_ERROR, as a Tapo plug answers
-        elif "system" in req:
+        elif is_iot(req):
             resp = handle_iot(req)
         elif STATE["iot_only"]:
             resp = handle_not_iot(req)
@@ -304,7 +322,7 @@ class LegacyHandler(socketserver.BaseRequestHandler):
         with LOCK:
             req = json.loads(XorEncryption.decrypt(data))
             STATE["requests"].append(req)
-            resp = handle_iot(req) if "system" in req else {"err_code": -1}
+            resp = handle_iot(req) if is_iot(req) else {"err_code": -1}
         self.request.sendall(XorEncryption.encrypt(json.dumps(resp)))
 
 
